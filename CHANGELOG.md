@@ -2,6 +2,17 @@
 
 Tutte le modifiche rilevanti del plugin. Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioni [SemVer](https://semver.org/lang/it/).
 
+## [0.22.0] — 2026-12-02
+
+Grafici più informativi in Oggi, Visitatori e Articoli. Nessuna tabella nuova, nessuna migrazione dello schema e nessun evento cron nuovo.
+
+### Added
+- **Oggi, andamento orario: due giorni fa e media degli ultimi 28 giorni.** Due nuove serie nel grafico (`hourly.twodays` e `hourly.avg28` di `GET /admin/today`). La media di 28 giorni è la linea più spessa, perché è il riferimento storico; usa i giorni di `TodayWindow::days()` come la media di 7 giorni, quindi senza il primo giorno di raccolta. «Due giorni fa» è `null` se precede il primo giorno di raccolta. Le barre orarie delle due nuove serie partono nascoste (con cinque serie sarebbero troppo strette) e si accendono dalla legenda. Nessun nuovo KPI.
+- **Visitatori, ultimi 6 mesi: previsione del mese in corso** (`half_year.forecast`, `Support\Months::forecast()`): media al giorno dei giorni del mese già finiti con dati, oggi escluso, per i giorni del mese; `null` il primo del mese. Nel grafico è una barra chiara impilata sopra quella reale (il tooltip mostra il totale previsto), nella tabella compare accanto ai totali del mese in corso.
+
+### Changed
+- **Articoli: il grafico di ogni riga copre gli ultimi 28 giorni** (era 7), con barre sottili, una per giorno. La colonna «Settimana» degli ultimi articoli resta sugli ultimi 7 giorni.
+
 ## [0.21.0] — 2026-11-10
 
 ### Added
