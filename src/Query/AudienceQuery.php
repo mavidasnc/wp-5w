@@ -104,11 +104,12 @@ final class AudienceQuery {
 				'days'  => Series::fill( $week, $week_rows, array( 'visitors', 'views' ) ),
 			),
 			'half_year' => array(
-				'range'  => array(
+				'range'    => array(
 					'from' => $half->from,
 					'to'   => $half->to,
 				),
-				'months' => Months::group( $half_rows, $half->from, self::MONTHS ),
+				'months'   => Months::group( $half_rows, $half->from, self::MONTHS ),
+				'forecast' => Months::forecast( $half_rows, $today ),
 			),
 			'keywords'  => array(
 				'range'      => $gsc_week ? array(

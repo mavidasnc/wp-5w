@@ -20,10 +20,13 @@ ChartJS.register( CategoryScale, LinearScale, BarController, BarElement, LineCon
  *
  * @param {Object} props
  * @param {Array}  props.labels Etichette dell'asse X.
- * @param {Array}  props.series [{ label, data, color, line? }]: con line=true la serie è una linea sull'asse destro.
+ * @param {Array}  props.series [{ label, data, color, line?, stack?, ghost?, tooltipData? }]: con line=true la serie è una linea sull'asse
+ *                             destro; le barre con lo stesso stack si impilano (gli stack diversi restano affiancati); ghost=true è una barra
+ *                             chiara con il bordo (es. la parte prevista che manca); tooltipData sostituisce il valore nel tooltip.
  */
 export default function BarChart( { labels, series } ) {
 	const hasLines = series.some( ( serie ) => serie.line );
+	const stacked = series.some( ( serie ) => serie.stack );
 
 	const data = {
 		labels,
@@ -46,7 +49,11 @@ export default function BarChart( { labels, series } ) {
 						type: 'bar',
 						label: serie.label,
 						data: serie.data,
-						backgroundColor: serie.color,
+						backgroundColor: serie.ghost ? `${ serie.color }40` : serie.color,
+						borderColor: serie.color,
+						borderWidth: serie.ghost ? 1 : 0,
+						stack: serie.stack,
+						tooltipData: serie.tooltipData,
 						yAxisID: 'y',
 						borderRadius: 3,
 						order: 1,
@@ -61,10 +68,18 @@ export default function BarChart( { labels, series } ) {
 		plugins: {
 			// Legenda nell'ordine delle serie, non in quello di disegno.
 			legend: { position: 'bottom', labels: { sort: ( a, b ) => a.datasetIndex - b.datasetIndex } },
-			tooltip: { callbacks: { label: ( context ) => `${ context.dataset.label }: ${ formatNumber( context.parsed.y ) }` } },
+			tooltip: {
+				// Niente righe per i valori mancanti (es. la previsione, che c'è solo per il mese in corso).
+				filter: ( item ) => item.raw !== null && item.raw !== undefined,
+				callbacks: {
+					label: ( context ) =>
+						`${ context.dataset.label }: ${ formatNumber( context.dataset.tooltipData?.[ context.dataIndex ] ?? context.parsed.y ) }`,
+				},
+			},
 		},
 		scales: {
-			y: { beginAtZero: true },
+			...( stacked ? { x: { stacked: true } } : {} ),
+			y: { beginAtZero: true, stacked },
 			...( hasLines ? { line: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false } } } : {} ),
 		},
 	};
