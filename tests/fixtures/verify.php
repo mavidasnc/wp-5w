@@ -2060,6 +2060,14 @@ foreach ( $seed_posts as $wp5w_id ) {
 }
 $check( 'visite 30 g: con nessun ID non si interroga', 0, count( $posts_query->views_by_ids( 'post', array(), $range_30 ) ) );
 
+// 0.22.0: il grafico degli elenchi è di 28 giorni fino a oggi, mentre la colonna «Settimana» resta sugli ultimi 7.
+$latest_spark = ( $posts_query->latest()[0] ?? array() )['spark'] ?? array();
+$latest_week  = ( $posts_query->latest()[0] ?? array() )['week']['views'] ?? -1;
+$latest_days  = array_column( $latest_spark, 'day' );
+$check( 'articoli: grafico di 28 giorni fino a oggi', '28|' . $today, count( $latest_spark ) . '|' . end( $latest_days ) );
+$check( 'articoli: la colonna Settimana è la somma degli ultimi 7 punti', array_sum( array_column( array_slice( $latest_spark, -7 ), 'views' ) ), $latest_week );
+$check( 'articoli più visti: grafico di 28 giorni', 28, count( ( $posts_query->top( 30 )[0] ?? array() )['spark'] ?? array() ) );
+
 $post_views  = new PostViews( $posts_query );
 $saved_query = $GLOBALS['wp_query'];
 $GLOBALS['wp_query']        = new WP_Query( array( 'post__in' => $seed_posts, 'post_type' => 'post', 'posts_per_page' => -1, 'orderby' => 'ID' ) ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Prova isolata, il valore originale si ripristina.
@@ -3371,6 +3379,12 @@ $hourly_avg = $today_data['hourly']['avg7'];
 $check( 'oggi orario: media 7 giorni, 24 ore per serie e nessun null', '24|24|0', count( $hourly_avg['visitors'] ) . '|' . count( $hourly_avg['views'] ) . '|' . count( array_filter( $hourly_avg['visitors'], 'is_null' ) ) );
 $check( 'oggi orario: media 7 giorni dei visitatori cumulati alle 10, 11, 12 e 15', '0.17|0.67|1|1.17', implode( '|', array( $hourly_avg['visitors'][10], $hourly_avg['visitors'][11], $hourly_avg['visitors'][12], $hourly_avg['visitors'][15] ) ) );
 $check( 'oggi orario: l\'ultimo valore della media è la giornata intera del KPI', $today_kpis['visitors']['compare']['avg7']['full'] . '|' . $today_kpis['views']['compare']['avg7']['full'], round( $hourly_avg['visitors'][23], 1 ) . '|' . round( $hourly_avg['views'][23], 1 ) );
+// 0.22.0: altroieri (25/10, ora solare: z1 alle 11:30, z2 alle 12:30) e media 28 giorni. Con la raccolta partita il 20/10 la media 28 giorni
+// usa gli stessi 6 giorni interi della media 7 (21..26/10), quindi i due cumulati coincidono e il valore delle 23 è la giornata intera del KPI avg30.
+$hourly_two = $today_data['hourly']['twodays'];
+$check( 'oggi orario: visitatori di due giorni fa cumulati alle 10, 11, 12 e 23', '0|1|2|2', implode( '|', array( $hourly_two['visitors'][10], $hourly_two['visitors'][11], $hourly_two['visitors'][12], $hourly_two['visitors'][23] ) ) );
+$check( 'oggi orario: media 28 giorni sugli stessi giorni interi della media 7', (string) wp_json_encode( $hourly_avg ), (string) wp_json_encode( $today_data['hourly']['avg28'] ) );
+$check( 'oggi orario: l\'ultimo valore della media 28 giorni è la giornata intera (stessi giorni del KPI avg30)', $today_kpis['visitors']['compare']['avg30']['full'] . '|' . $today_kpis['visitors']['compare']['avg30']['days'], round( $today_data['hourly']['avg28']['visitors'][23], 1 ) . '|6' );
 $today_json = (string) wp_json_encode( $today_data );
 $check( 'oggi: nessuna chiave visitor o ts nella risposta', 0, (int) str_contains( $today_json, '"visitor"' ) + (int) str_contains( $today_json, '"ts"' ) );
 
@@ -3380,6 +3394,8 @@ $today_hit( '2026-10-27', '09:00:00', 't1', 'post', $post_a );
 $today_alone = ( new TodayQuery() )->get( $today_now )['kpis']['visitors'];
 $check( 'oggi: senza storico nessun giorno, media e variazione nulli', '0|0|0||', $today_alone['compare']['yesterday']['days'] . '|' . $today_alone['compare']['avg7']['days'] . '|' . $today_alone['compare']['avg30']['days'] . '|' . ( $today_alone['compare']['avg7']['at'] ?? '' ) . '|' . ( $today_alone['compare']['avg7']['change'] ?? '' ) );
 $check( 'oggi orario: senza storico nessuna media 7 giorni', null, ( new TodayQuery() )->get( $today_now )['hourly']['avg7'] );
+$today_alone_hourly = ( new TodayQuery() )->get( $today_now )['hourly'];
+$check( 'oggi orario: senza storico niente media 28 giorni né due giorni fa (prima della raccolta)', '1|1', (int) ( null === $today_alone_hourly['avg28'] ) . '|' . (int) ( null === $today_alone_hourly['twodays'] ) );
 $wpdb->query( "TRUNCATE TABLE {$hits_table}" );
 $check( 'oggi: senza visite nessuna pagina e nessun errore', '0|0', ( new TodayQuery() )->get( $today_now )['kpis']['views']['value'] . '|' . count( ( new TodayQuery() )->get( $today_now )['pages']['rows'] ) );
 

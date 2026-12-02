@@ -27,7 +27,7 @@ const useEndpoint = ( path ) => {
 };
 
 /**
- * Tabella di articoli con sparkline della settimana; il titolo apre il dettaglio.
+ * Tabella di articoli con sparkline degli ultimi 28 giorni; il titolo apre il dettaglio.
  *
  * @param {Object}   props
  * @param {Object}   props.state   { data, error } dell'endpoint.
@@ -52,7 +52,7 @@ function PostsTable( { state, columns, onOpen, showDate = false } ) {
 				<tr>
 					<th>{ __( 'Articolo', 'wp-5w' ) }</th>
 					{ showDate && <th>{ __( 'Pubblicato', 'wp-5w' ) }</th> }
-					<th>{ __( 'Ultimi 7 giorni', 'wp-5w' ) }</th>
+					<th>{ __( 'Ultimi 28 giorni', 'wp-5w' ) }</th>
 					<th className="num" title={ __( 'Ultime 4 settimane complete contro le 4 precedenti', 'wp-5w' ) }>
 						{ __( 'Trend', 'wp-5w' ) }
 					</th>

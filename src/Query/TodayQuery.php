@@ -44,6 +44,16 @@ final class TodayQuery {
 	);
 
 	/**
+	 * Medie del grafico orario: chiave => giorni interi precedenti a oggi (la media di 28 giorni c'è solo nel grafico, non nei KPI).
+	 *
+	 * @var array<string,int>
+	 */
+	private const HOURLY_AVERAGES = array(
+		'avg7'  => 7,
+		'avg28' => 28,
+	);
+
+	/**
 	 * Dati per la rotta /admin/today.
 	 *
 	 * @param int|null $now Istante di riferimento (timestamp UNIX), solo per i test: predefinito l'ora attuale.
@@ -122,35 +132,38 @@ final class TodayQuery {
 			'tracking'  => Settings::get()['own_tracking'],
 			'first_day' => $first,
 			'kpis'      => $kpis,
-			'hourly'    => $this->hourly( $today, $local, (int) substr( $time, 0, 2 ), TodayWindow::days( $today, $first, self::WINDOWS['avg7'] ) ),
+			'hourly'    => $this->hourly( $today, $local, (int) substr( $time, 0, 2 ), $first ),
 			'pages'     => $this->pages( $today, $full['visitors'][ $today ] ?? 0 ),
 		);
 	}
 
 	/**
-	 * Andamento orario cumulato di oggi, di ieri e della media degli ultimi 7 giorni (visitatori e visualizzazioni), per il grafico.
+	 * Andamento orario cumulato di oggi, di ieri, dell'altroieri e delle medie degli ultimi 7 e 28 giorni (visitatori e visualizzazioni), per il grafico.
 	 *
 	 * Un visitatore conta nell'ora della sua prima visita del giorno, così a ogni ora il valore cumulato è il numero di visitatori
 	 * distinti fino a quel momento (come il KPI). L'ora è quella locale del sito, ricavata da `ts` con la stessa espressione di get().
-	 * Oggi si ferma all'ora in corso. La media usa gli stessi giorni del KPI `avg7` (un giorno senza visite conta zero), quindi
-	 * il suo valore delle 23 è la media della giornata intera; null se non c'è ancora nessun giorno intero.
+	 * Oggi si ferma all'ora in corso. Le medie usano i giorni di TodayWindow::days() (la media di 7 giorni gli stessi del KPI `avg7`;
+	 * un giorno senza visite conta zero), quindi il loro valore delle 23 è la media della giornata intera; null se non c'è ancora
+	 * nessun giorno intero. L'altroieri è null se precede il primo giorno di raccolta (sarebbe una linea di zeri finti).
 	 * I valori di ogni singola ora (le barre del grafico) sono le differenze tra due ore consecutive e li calcola il frontend.
 	 *
-	 * @param string            $today        Oggi (Y-m-d).
-	 * @param string            $local        Espressione SQL dell'ora locale di `ts` (LocalTime::shift_sql()).
-	 * @param int               $current_hour Ora locale in corso (0-23).
-	 * @param array<int,string> $avg_days     Giorni della media di 7 giorni (TodayWindow::days()).
+	 * @param string      $today        Oggi (Y-m-d).
+	 * @param string      $local        Espressione SQL dell'ora locale di `ts` (LocalTime::shift_sql()).
+	 * @param int         $current_hour Ora locale in corso (0-23).
+	 * @param string|null $first        Primo giorno di raccolta (Y-m-d), null senza visite.
 	 * @return array<string,array{visitors:array<int,int|float|null>,views:array<int,int|float|null>}|null>
 	 */
-	private function hourly( string $today, string $local, int $current_hour, array $avg_days ): array {
+	private function hourly( string $today, string $local, int $current_hour, ?string $first ): array {
 		global $wpdb;
 
 		$hits = Schema::table( 'hits' );
-		// Ieri con date su stringhe in UTC: 24 ore prima non è sempre il giorno prima nei giorni di cambio dell'ora.
+		// Ieri e altroieri con date su stringhe in UTC: 24 ore prima non è sempre il giorno prima nei giorni di cambio dell'ora.
 		$yesterday = gmdate( 'Y-m-d', (int) strtotime( $today . ' UTC' ) - DAY_IN_SECONDS );
+		$twodays   = gmdate( 'Y-m-d', (int) strtotime( $today . ' UTC' ) - 2 * DAY_IN_SECONDS );
+		$averages  = array_map( static fn( int $size ): array => TodayWindow::days( $today, $first, $size ), self::HOURLY_AVERAGES );
 
-		// Passo 1: visualizzazioni per giorno e ora, poi visitatori per giorno e ora della prima visita, su oggi, ieri e i giorni della media.
-		$days         = array_values( array_unique( array_merge( array( $yesterday, $today ), $avg_days ) ) );
+		// Passo 1: visualizzazioni per giorno e ora, poi visitatori per giorno e ora della prima visita, su oggi, ieri, altroieri e i giorni delle medie.
+		$days         = array_values( array_unique( array_merge( array( $twodays, $yesterday, $today ), ...array_values( $averages ) ) ) );
 		$placeholders = implode( ',', array_fill( 0, count( $days ), '%s' ) );
 		$views        = $wpdb->get_results(
 			$wpdb->prepare( "SELECT day, HOUR( {$local} ) AS hour, COUNT(*) AS n FROM {$hits} WHERE day IN ({$placeholders}) GROUP BY day, hour", $days ), // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Segnaposto generati per ogni giorno.
@@ -178,11 +191,14 @@ final class TodayQuery {
 			$by['views'][ (string) $row['day'] ][ (int) $row['hour'] ] = (int) $row['n'];
 		}
 
-		// Passo 3: media ora per ora dei cumulati dei giorni della media, con due decimali (il frontend ne ricava i valori orari:
+		// Passo 3: per ogni media, media ora per ora dei cumulati dei suoi giorni, con due decimali (il frontend ne ricava i valori orari:
 		// con un decimale le differenze tra due ore sbaglierebbero di 0,1).
-		$avg7 = null;
-		if ( array() !== $avg_days ) {
-			$avg7 = array();
+		$means = array();
+		foreach ( $averages as $key => $avg_days ) {
+			$means[ $key ] = null;
+			if ( array() === $avg_days ) {
+				continue;
+			}
 			foreach ( array( 'visitors', 'views' ) as $metric ) {
 				$sum = array_fill( 0, 24, 0 );
 				foreach ( $avg_days as $day ) {
@@ -190,11 +206,11 @@ final class TodayQuery {
 						$sum[ $hour ] += (int) $value;
 					}
 				}
-				$avg7[ $metric ] = array_map( static fn( int $total ): float => round( $total / count( $avg_days ), 2 ), $sum );
+				$means[ $key ][ $metric ] = array_map( static fn( int $total ): float => round( $total / count( $avg_days ), 2 ), $sum );
 			}
 		}
 
-		// Passo 4: cumulati; oggi si ferma all'ora in corso, ieri è completo.
+		// Passo 4: cumulati; oggi si ferma all'ora in corso, ieri e altroieri sono completi.
 		return array(
 			'today'     => array(
 				'visitors' => TodayWindow::cumulate( $by['visitors'][ $today ] ?? array(), $current_hour ),
@@ -204,8 +220,11 @@ final class TodayQuery {
 				'visitors' => TodayWindow::cumulate( $by['visitors'][ $yesterday ] ?? array() ),
 				'views'    => TodayWindow::cumulate( $by['views'][ $yesterday ] ?? array() ),
 			),
-			'avg7'      => $avg7,
-		);
+			'twodays'   => null === $first || $twodays < $first ? null : array(
+				'visitors' => TodayWindow::cumulate( $by['visitors'][ $twodays ] ?? array() ),
+				'views'    => TodayWindow::cumulate( $by['views'][ $twodays ] ?? array() ),
+			),
+		) + $means;
 	}
 
 	/**

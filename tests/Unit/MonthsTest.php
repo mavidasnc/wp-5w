@@ -44,6 +44,34 @@ final class MonthsTest extends TestCase {
 		$this->assertSame( array( 1, 5, 7, 5.0 ), array( $groups[2]['days'], $groups[2]['visitors'], $groups[2]['views'], $groups[2]['avg_visitors'] ) );
 	}
 
+	public function test_forecast_uses_finished_days_of_current_month_only(): void {
+		$rows = array(
+			array( 'day' => '2026-11-30', 'visitors' => 999, 'views' => 999 ), // Mese precedente.
+			array( 'day' => '2026-12-01', 'visitors' => 10, 'views' => 20 ),
+			array( 'day' => '2026-12-02', 'visitors' => '20', 'views' => '25' ),
+			array( 'day' => '2026-12-04', 'visitors' => 3, 'views' => 4 ), // Oggi, in corso.
+		);
+
+		// Media dei giorni finiti con dati (1 e 2 dicembre): 15 visitatori e 22,5 visualizzazioni al giorno, per 31 giorni.
+		$this->assertSame(
+			array(
+				'days'       => 2,
+				'month_days' => 31,
+				'visitors'   => 465,
+				'views'      => 698,
+			),
+			Months::forecast( $rows, '2026-12-04' )
+		);
+		// Febbraio non bisestile: 28 giorni.
+		$this->assertSame( 280, Months::forecast( array( array( 'day' => '2027-02-01', 'visitors' => 10, 'views' => 10 ) ), '2027-02-02' )['visitors'] ?? null );
+	}
+
+	public function test_forecast_is_null_without_finished_days(): void {
+		// Il primo del mese c'è solo oggi.
+		$this->assertNull( Months::forecast( array( array( 'day' => '2026-12-01', 'visitors' => 5, 'views' => 5 ) ), '2026-12-01' ) );
+		$this->assertNull( Months::forecast( array(), '2026-12-15' ) );
+	}
+
 	public function test_compare(): void {
 		$kpis = Metrics::compare(
 			array(

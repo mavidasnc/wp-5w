@@ -77,4 +77,42 @@ final class Months {
 
 		return array_values( $groups );
 	}
+
+	/**
+	 * Previsione dei totali del mese di $today: media al giorno dei giorni del mese già finiti, per i giorni del mese.
+	 *
+	 * Oggi è escluso (in corso), e la media è sui giorni con dati, come in group(). Il primo del mese, o senza nessun
+	 * giorno finito con dati, non c'è previsione.
+	 *
+	 * @param array<int,array{day:string,visitors:int|string,views:int|string}> $rows  Righe { day, visitors, views }.
+	 * @param string                                                            $today Oggi (Y-m-d).
+	 * @return array{days:int,month_days:int,visitors:int,views:int}|null `days` = giorni usati per la media.
+	 */
+	public static function forecast( array $rows, string $today ): ?array {
+		$month    = substr( $today, 0, 7 );
+		$days     = 0;
+		$visitors = 0;
+		$views    = 0;
+		foreach ( $rows as $row ) {
+			if ( substr( $row['day'], 0, 7 ) !== $month || $row['day'] >= $today ) {
+				continue;
+			}
+			++$days;
+			$visitors += (int) $row['visitors'];
+			$views    += (int) $row['views'];
+		}
+
+		if ( 0 === $days ) {
+			return null;
+		}
+
+		$month_days = (int) ( new \DateTimeImmutable( $today ) )->format( 't' );
+
+		return array(
+			'days'       => $days,
+			'month_days' => $month_days,
+			'visitors'   => (int) round( $visitors / $days * $month_days ),
+			'views'      => (int) round( $views / $days * $month_days ),
+		);
+	}
 }

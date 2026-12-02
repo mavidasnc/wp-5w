@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Tabelle del plugin, nomi costruiti con $wpdb->prefix in Schema::table().
 
 /**
- * Elenchi di articoli con la serie dell'ultima settimana e dettaglio di un singolo contenuto.
+ * Elenchi di articoli con la serie degli ultimi 28 giorni e dettaglio di un singolo contenuto.
  *
  * I visitatori sommati su più giorni contano una persona una volta per ogni giorno di visita.
  */
@@ -36,14 +36,21 @@ final class PostsQuery {
 	private const LIMIT = 10;
 
 	/**
-	 * Giorni del grafico su ogni riga.
+	 * Giorni del grafico su ogni riga (una barra per giorno).
 	 *
 	 * @var int
 	 */
-	private const SPARK_DAYS = 7;
+	private const SPARK_DAYS = 28;
 
 	/**
-	 * Ultimi articoli pubblicati, con serie della settimana e totali dalla pubblicazione.
+	 * Giorni della colonna «Settimana» degli ultimi articoli.
+	 *
+	 * @var int
+	 */
+	private const WEEK_DAYS = 7;
+
+	/**
+	 * Ultimi articoli pubblicati, con la serie degli ultimi 28 giorni e i totali della settimana e dalla pubblicazione.
 	 *
 	 * @return array<int,array<string,mixed>>
 	 */
@@ -63,8 +70,9 @@ final class PostsQuery {
 		}
 
 		$ids    = array_map( 'intval', $ids );
-		$week   = DateRange::last_days( self::SPARK_DAYS, wp_date( 'Y-m-d' ) );
-		$series = $this->daily( $ids, $week );
+		$spark  = DateRange::last_days( self::SPARK_DAYS, wp_date( 'Y-m-d' ) );
+		$week   = DateRange::last_days( self::WEEK_DAYS, wp_date( 'Y-m-d' ) );
+		$series = $this->daily( $ids, $spark );
 		$weekly = $this->totals( $ids, $week );
 		$first  = $this->first_day();
 		$zero   = array(
@@ -73,13 +81,13 @@ final class PostsQuery {
 		);
 
 		return array_map(
-			function ( int $id ) use ( $week, $series, $weekly, $first, $zero ): array {
+			function ( int $id ) use ( $spark, $week, $series, $weekly, $first, $zero ): array {
 				// Il totale parte dalla pubblicazione, ma non prima del primo giorno con dati di dettaglio.
 				$published = (string) get_the_date( 'Y-m-d', $id );
 				$since     = null !== $first && $first > $published ? $first : $published;
 				$total     = $since <= $week->to ? $this->totals( array( $id ), new DateRange( $since, $week->to ) ) : array();
 
-				return $this->row( $id, $week, $series[ $id ] ?? array() ) + array(
+				return $this->row( $id, $spark, $series[ $id ] ?? array() ) + array(
 					'week'  => $weekly[ $id ] ?? $zero,
 					'total' => $total[ $id ] ?? $zero,
 					'since' => $since,
@@ -90,7 +98,7 @@ final class PostsQuery {
 	}
 
 	/**
-	 * Articoli più visti negli ultimi giorni, con serie della settimana e totali del periodo.
+	 * Articoli più visti negli ultimi giorni, con la serie degli ultimi 28 giorni e i totali del periodo.
 	 *
 	 * @param int $days Giorni del periodo (7 o 30).
 	 * @return array<int,array<string,mixed>>
@@ -118,12 +126,12 @@ final class PostsQuery {
 			return array();
 		}
 
-		$week   = DateRange::last_days( self::SPARK_DAYS, wp_date( 'Y-m-d' ) );
-		$series = $this->daily( $ids, $week );
+		$spark  = DateRange::last_days( self::SPARK_DAYS, wp_date( 'Y-m-d' ) );
+		$series = $this->daily( $ids, $spark );
 		$totals = $this->totals( $ids, $period );
 
 		return array_map(
-			fn( int $id ): array => $this->row( $id, $week, $series[ $id ] ?? array() ) + array( 'period' => $totals[ $id ] ),
+			fn( int $id ): array => $this->row( $id, $spark, $series[ $id ] ?? array() ) + array( 'period' => $totals[ $id ] ),
 			$ids
 		);
 	}
@@ -362,15 +370,15 @@ final class PostsQuery {
 	}
 
 	/**
-	 * Riga di un elenco: dati dell'articolo e serie della settimana.
+	 * Riga di un elenco: dati dell'articolo e serie del grafico.
 	 *
 	 * @param int                             $id     ID del post.
-	 * @param DateRange                       $week   Ultimi 7 giorni.
+	 * @param DateRange                       $spark  Giorni del grafico (ultimi SPARK_DAYS).
 	 * @param array<string,array<string,int>> $daily  Righe per giorno dell'articolo.
 	 * @return array<string,mixed>
 	 */
-	private function row( int $id, DateRange $week, array $daily ): array {
-		return $this->post_info( $id ) + array( 'spark' => Series::fill( $week, $daily, array( 'views', 'visitors' ) ) );
+	private function row( int $id, DateRange $spark, array $daily ): array {
+		return $this->post_info( $id ) + array( 'spark' => Series::fill( $spark, $daily, array( 'views', 'visitors' ) ) );
 	}
 
 	/**

@@ -1,5 +1,5 @@
 import { useEffect, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { Notice, Spinner } from '@wordpress/components';
 import { api, formatDay, formatNumber } from '../api';
 import BarChart from '../components/BarChart';
@@ -64,6 +64,23 @@ export default function AudiencePage() {
 	const weekDesc = [ ...week ].reverse();
 	const monthsDesc = [ ...months ].reverse();
 	const current = months.length ? months[ months.length - 1 ].month : null;
+	const forecast = data.half_year.forecast;
+
+	// Previsione del mese in corso: barra chiara impilata sopra quella reale, alta quanto manca alla previsione (il tooltip dice il totale previsto).
+	const forecastSeries = ( metric, label ) => ( {
+		label,
+		data: months.map( ( row ) => ( row.month === current ? Math.max( 0, forecast[ metric ] - row[ metric ] ) : null ) ),
+		tooltipData: months.map( ( row ) => ( row.month === current ? forecast[ metric ] : null ) ),
+		color: COLORS[ metric ],
+		stack: metric,
+		ghost: true,
+	} );
+	const monthBars = [
+		{ label: __( 'Visitatori', 'wp-5w' ), data: months.map( ( row ) => row.visitors ), color: COLORS.visitors, stack: 'visitors' },
+		...( forecast ? [ forecastSeries( 'visitors', __( 'Previsione visitatori', 'wp-5w' ) ) ] : [] ),
+		{ label: __( 'Visualizzazioni', 'wp-5w' ), data: months.map( ( row ) => row.views ), color: COLORS.views, stack: 'views' },
+		...( forecast ? [ forecastSeries( 'views', __( 'Previsione visualizzazioni', 'wp-5w' ) ) ] : [] ),
+	];
 
 	return (
 		<div className="wp5w-audience">
@@ -112,8 +129,7 @@ export default function AudiencePage() {
 					<BarChart
 						labels={ months.map( ( row ) => monthLabel( row.month, 'short' ) ) }
 						series={ [
-							{ label: __( 'Visitatori', 'wp-5w' ), data: months.map( ( row ) => row.visitors ), color: COLORS.visitors },
-							{ label: __( 'Visualizzazioni', 'wp-5w' ), data: months.map( ( row ) => row.views ), color: COLORS.views },
+							...monthBars,
 							{ label: __( 'Media visitatori al giorno', 'wp-5w' ), data: months.map( ( row ) => row.avg_visitors ), color: COLORS.avgVisitors, line: true },
 							{ label: __( 'Media visualizzazioni al giorno', 'wp-5w' ), data: months.map( ( row ) => row.avg_views ), color: COLORS.avgViews, line: true },
 						] }
@@ -137,15 +153,39 @@ export default function AudiencePage() {
 										{ row.month === current && <span className="wp5w-type">{ __( 'in corso', 'wp-5w' ) }</span> }
 									</td>
 									<td className="num">{ formatNumber( row.days ) }</td>
-									<td className="num">{ formatNumber( row.visitors ) }</td>
-									<td className="num">{ formatNumber( row.views ) }</td>
+									<td className="num">
+										{ formatNumber( row.visitors ) }
+										{ row.month === current && forecast && (
+											<span className="wp5w-type">
+												{ __( 'previsti', 'wp-5w' ) } { formatNumber( forecast.visitors ) }
+											</span>
+										) }
+									</td>
+									<td className="num">
+										{ formatNumber( row.views ) }
+										{ row.month === current && forecast && (
+											<span className="wp5w-type">
+												{ __( 'previste', 'wp-5w' ) } { formatNumber( forecast.views ) }
+											</span>
+										) }
+									</td>
 									<td className="num">{ formatNumber( row.avg_visitors ) }</td>
 									<td className="num">{ formatNumber( row.avg_views ) }</td>
 								</tr>
 							) ) }
 						</tbody>
 					</table>
-					<p className="wp5w-note">{ __( 'Barre: totali del mese (asse sinistro). Linee: media al giorno (asse destro), calcolata sui giorni con dati, quindi confrontabile anche per il mese in corso.', 'wp-5w' ) }</p>
+					<p className="wp5w-note">
+						{ __( 'Barre: totali del mese (asse sinistro). Linee: media al giorno (asse destro), calcolata sui giorni con dati, quindi confrontabile anche per il mese in corso.', 'wp-5w' ) }{ ' ' }
+						{ forecast
+							? sprintf(
+									/* translators: 1: giorni finiti del mese usati per la media, 2: giorni del mese. */
+									__( 'Previsione del mese in corso (barra chiara sopra quella piena): media al giorno dei giorni già finiti con dati (%1$d, oggi escluso), per i %2$d giorni del mese.', 'wp-5w' ),
+									forecast.days,
+									forecast.month_days
+							  )
+							: __( 'La previsione del mese in corso compare dal secondo giorno del mese, quando c\'è almeno un giorno finito.', 'wp-5w' ) }
+					</p>
 				</section>
 			</div>
 

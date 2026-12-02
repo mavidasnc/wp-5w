@@ -47,10 +47,10 @@ export default function TodayPage() {
 				<TodayKpi label={ __( 'Visualizzazioni', 'wp-5w' ) } data={ kpis.views } />
 			</div>
 
-			<Card id="today-hourly" title={ __( 'Andamento orario: oggi, ieri e media degli ultimi 7 giorni', 'wp-5w' ) }>
+			<Card id="today-hourly" title={ __( 'Andamento orario: oggi, ieri, due giorni fa e medie degli ultimi 7 e 28 giorni', 'wp-5w' ) }>
 				<HourlyChart hourly={ data.hourly } />
 				<p className="wp5w-note">
-					{ __( 'Le linee sono i valori cumulati (asse sinistro): a ogni ora, i visitatori o le visualizzazioni dall\'inizio della giornata. Le barre sono i valori di ogni singola ora (asse destro): per i visitatori sono i nuovi visitatori dell\'ora, contati nell\'ora della loro prima visita del giorno, non quelli attivi in quell\'ora. La media usa gli stessi giorni del confronto «media 7 giorni» qui sopra. Clicca sulla legenda per mostrare o nascondere le serie (le visualizzazioni sono nascoste all\'inizio). Ora locale del sito.', 'wp-5w' ) }
+					{ __( 'Le linee sono i valori cumulati (asse sinistro): a ogni ora, i visitatori o le visualizzazioni dall\'inizio della giornata. La linea più spessa è la media storica degli ultimi 28 giorni. Le barre sono i valori di ogni singola ora (asse destro): per i visitatori sono i nuovi visitatori dell\'ora, contati nell\'ora della loro prima visita del giorno, non quelli attivi in quell\'ora. La media 7 giorni usa gli stessi giorni del confronto «media 7 giorni» qui sopra; nessuna media comprende il primo giorno di raccolta, che è parziale. Clicca sulla legenda per mostrare o nascondere le serie (all\'inizio sono nascoste le visualizzazioni e le barre di due giorni fa e della media 28 giorni). Ora locale del sito.', 'wp-5w' ) }
 				</p>
 			</Card>
 

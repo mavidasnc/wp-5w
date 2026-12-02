@@ -6,7 +6,7 @@ import { formatDay, formatNumber } from '../api';
 ChartJS.register( CategoryScale, LinearScale, BarElement, Tooltip );
 
 /**
- * Mini grafico a barre delle visualizzazioni giornaliere (ultima settimana), senza assi.
+ * Mini grafico a barre delle visualizzazioni giornaliere (ultimi 28 giorni), senza assi: una stanghetta sottile per giorno.
  * Il tooltip mostra data, visualizzazioni e visitatori.
  *
  * @param {Object} props
@@ -19,7 +19,10 @@ export default function Sparkline( { points } ) {
 			{
 				data: points.map( ( point ) => point.views ),
 				backgroundColor: '#2271b1',
-				borderRadius: 2,
+				// Barre di 3 px su 5 di spazio per giorno: con un arrotondamento diventerebbero pallini.
+				borderRadius: 0,
+				categoryPercentage: 1,
+				barPercentage: 0.6,
 				// Una barra minima anche a zero, così si vede che il giorno c'è.
 				minBarLength: 1,
 			},
